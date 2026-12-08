@@ -49,10 +49,43 @@ class CountryItemsProcFuncTest extends FunctionalTestCase
             $config['items']
         );
 
+        $collator = new \Collator(setlocale(LC_COLLATE, '0') ?: 'root');
         $sorted = $names;
-        usort($sorted, strcoll(...));
+        usort($sorted, static fn(string $a, string $b): int => $collator->compare($a, $b));
 
         self::assertSame($sorted, $names);
+
+        // Independent anchor: accented names sort next to their base letter
+        // (ICU root collation), not behind "Z" as in byte order.
+        $alandPosition = array_search('Åland Islands', $names, true);
+        $albaniaPosition = array_search('Albania', $names, true);
+        self::assertNotFalse($alandPosition);
+        self::assertNotFalse($albaniaPosition);
+        self::assertLessThan($albaniaPosition, $alandPosition);
+    }
+
+    #[Test]
+    public function populateTriggersNoDeprecation(): void
+    {
+        $GLOBALS['LANG'] = $this->get(LanguageServiceFactory::class)->create('default');
+
+        $deprecations = [];
+        set_error_handler(
+            static function (int $errno, string $errstr) use (&$deprecations): bool {
+                $deprecations[] = $errstr;
+                return true;
+            },
+            E_DEPRECATED | E_USER_DEPRECATED
+        );
+
+        try {
+            $config = ['items' => []];
+            (new CountryItemsProcFunc())->populate($config);
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertSame([], $deprecations);
     }
 
     #[Test]

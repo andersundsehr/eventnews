@@ -41,7 +41,10 @@ final class CountryItemsProcFunc
             ];
         }
 
-        usort($items, static fn(array $a, array $b): int => strcoll($a['sortBy'], $b['sortBy']));
+        // strcoll() is deprecated since PHP 8.6. In the backend LC_COLLATE is usually "C",
+        // which is no ICU locale, so the Collator falls back to the ICU root collation.
+        $collator = new \Collator(setlocale(LC_COLLATE, '0') ?: 'root');
+        usort($items, static fn(array $a, array $b): int => (int)$collator->compare($a['sortBy'], $b['sortBy']));
 
         foreach ($items as $item) {
             $config['items'][] = [
